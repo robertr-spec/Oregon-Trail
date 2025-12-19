@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Oregon Trail</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Courier New', monospace;
+            background: #2a1810;
+            color: #f0e68c;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+            overflow: hidden;
+        }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(20px);} to { opacity: 1; transform: translateY(0);} }
+        @keyframes slideIn { from { transform: translateX(-100%);} to { transform: translateX(0);} }
+        @keyframes bounce { 0%,100% { transform: translateY(0);} 50% { transform: translateY(-10px);} }
+        @keyframes pulse { 0%,100% { transform: scale(1);} 50% { transform: scale(1.05);} }
+        @keyframes drift { 0% { transform: translateX(-100%);} 100% { transform: translateX(100vw);} }
+
+        #game {
+            background: #1a0f08;
+            border: 4px solid #8b4513;
+            border-radius: 8px;
+            padding: 30px;
+            max-width: 700px;
+            width: 100%;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8);
+            animation: fadeIn 0.8s ease-out;
+        }
+
+        h1 {
+            text-align: center;
+            color: #ffd700;
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            animation: bounce 2s infinite;
+        }
+
+        .screen { display: none; }
+        .screen.active { display: block; animation: fadeIn 0.5s ease-out; }
+
+        button {
+            background: #8b4513;
+            color: #f0e68c;
+            border: 2px solid #654321;
+            padding: 10px 20px;
+            margin: 5px;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            border-radius: 4px;
+            transition: all 0.3s;
+            position: relative;
+            overflow: hidden;
+        }
+        button:hover { background: #a0522d; transform: translateY(-2px) scale(1.05); box-shadow: 0 4px 8px rgba(0,0,0,0.3); }
+        button:active { transform: translateY(0) scale(0.98); }
+        button::after {
+            content: '';
+            position: absolute; top: 50%; left: 50%; width: 0; height: 0;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.3);
+            transform: translate(-50%,-50%);
+            transition: width 0.5s, height 0.5s;
+        }
+        button:active::after { width: 300px; height: 300px; }
+
+        .stats { background: #2a1810; padding: 15px; margin: 15px 0; border: 2px solid #654321; border-radius: 4px; animation: slideIn 0.5s ease-out; }
+        .stat-row { display:flex; justify-content:space-between; margin:5px 0; transition:all 0.3s; }
+        .stat-row.highlight { animation: pulse 0.5s ease-out; color: #ffd700; }
+
+        .message { background: #3a2010; padding: 15px; margin: 15px 0; border-left: 4px solid #ffd700; min-height: 60px; animation: fadeIn 0.5s ease-out; }
+
+        input[type="text"] {
+            background: #2a1810; color: #f0e68c; border: 2px solid #654321; padding: 8px;
+            font-family: 'Courier New', monospace; font-size: 14px; width: 200px; margin: 10px 0; transition: all 0.3s;
+        }
+        input[type="text"]:focus { outline: none; border-color: #ffd700; box-shadow: 0 0 10px rgba(255,215,0,0.3); }
+
+        .progress-bar { background: #2a1810; height: 20px; border: 2px solid #654321; border-radius: 4px; overflow: hidden; margin: 10px 0; position: relative; }
+        .progress-fill { background: linear-gradient(90deg, #228b22, #32cd32); height:100%; transition: width 1s ease-out; position: relative; }
+        .progress-fill::after { content: ''; position:absolute; top:0; left:0; right:0; bottom:0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent); animation: shimmer 2s infinite; }
+        @keyframes shimmer { 0% { transform: translateX(-100%);} 100% { transform: translateX(100%);} }
+
+        .button-grid { display: grid; grid-template-columns: repeat(2,1fr); gap:10px; margin:20px 0; }
+
+        #landscape { position: fixed; bottom: 0; left: 0; right: 0; height: 150px; pointer-events: none; z-index: -1; overflow: hidden; }
+
+        .cloud { position:absolute; top:20px; width:100px; height:40px; background: rgba(240,230,140,0.2); border-radius:50px; animation: drift 30s linear infinite; }
+        .cloud:nth-child(2) { top:60px; animation-duration:40s; animation-delay: -10s; }
+        .cloud:nth-child(3) { top:100px; animation-duration:50s; animation-delay: -20s; }
+
+        .wagon { position:absolute; bottom:50px; left:50%; transform:translateX(-50%); font-size:40px; animation: wagonBounce 0.5s infinite; transition:left 3s ease-in-out; }
+        @keyframes wagonBounce { 0%,100% { transform: translateX(-50%) translateY(0);} 50% { transform: translateX(-50%) translateY(-5px);} }
+        .traveling .wagon { animation: wagonBounce 0.3s infinite; }
+
+        .ground { position:absolute; bottom:0; left:0; right:0; height:30px; background: linear-gradient(180deg,#654321,#3a2010); }
+
+        .trail { position:absolute; bottom:48px; left:0; width:200%; height:4px; background: repeating-linear-gradient(90deg, #5a3a1a 0px, #5a3a1a 10px, transparent 10px, transparent 20px); animation: scrollTrail 2s linear infinite; }
+        @keyframes scrollTrail { 0% { transform: translateX(0);} 100% { transform: translateX(-20px);} }
+
+        #travel-animation {
+            position: fixed; top:0; left:0; right:0; bottom:0;
+            background: linear-gradient(180deg,#87ceeb 0%, #f0e68c 70%, #8b7355 100%);
+            z-index: 2000; display:none; overflow:hidden;
+        }
+        #travel-animation.active { display:block; }
+
+        .animation-trail { position:absolute; bottom:150px; left:0; width:200%; height:40px; background: repeating-linear-gradient(90deg, #8b7355 0px, #8b7355 30px, #a0826d 30px, #a0826d 60px); animation: scrollTrailAnim 3s linear infinite; }
+        @keyframes scrollTrailAnim { 0% { transform: translateX(0);} 100% { transform: translateX(-60px);} }
+
+        .covered-wagon { position:absolute; left:50%; bottom:180px; transform: translateX(-50%); animation: wagonBounceAnim 0.3s infinite; }
+        @keyframes wagonBounceAnim { 0%,100% { transform: translateX(-50%) translateY(0);} 50% { transform: translateX(-50%) translateY(-8px);} }
+
+        .wagon-body { position:relative; width:120px; height:60px; background:#8b4513; border:3px solid #654321; border-radius:5px; }
+        .wagon-cover { position:absolute; top:-35px; left:10px; width:100px; height:50px; background:#f5f5dc; border:3px solid #d3d3d3; border-radius:50% 50% 0 0; box-shadow: inset 0 0 10px rgba(0,0,0,0.2); }
+        .wagon-cover::before, .wagon-cover::after { content:''; position:absolute; width:2px; height:100%; background:#a9a9a9; top:0; }
+        .wagon-cover::before { left:25%; } .wagon-cover::after { right:25%; }
+
+        .wagon-wheel { position:absolute; bottom:-20px; width:35px; height:35px; background:#654321; border:3px solid #4a2511; border-radius:50%; animation: wheelSpin 0.5s linear infinite; }
+        @keyframes wheelSpin { 0% { transform: rotate(0deg);} 100% { transform: rotate(360deg);} }
+        .wagon-wheel::before, .wagon-wheel::after { content:''; position:absolute; background:#4a2511; left:50%; top:50%; transform: translate(-50%,-50%); }
+        .wagon-wheel::before { width:2px; height:100%; } .wagon-wheel::after { width:100%; height:2px; }
+        .wheel-left { left:5px; } .wheel-right { right:5px; }
+
+        .oxen {
+            position: absolute;
+            right: -60px;
+            top: 50%;
+            transform: translateY(-50%) scaleX(-1);
+            font-size: 40px;
+            animation: oxenWalk 0.4s steps(2) infinite;
+            display:flex;
+            gap:8px;
+            align-items:center;
+        }
+        @keyframes oxenWalk {
+            0%,100% { transform: translateY(-50%) scaleX(-1) translateX(0); }
+            50% { transform: translateY(calc(-50% - 3px)) scaleX(-1) translateX(2px); }
+        }
+
+        .yoke {
+            position: absolute;
+            right: 44px;
+            top: calc(50% + 6px);
+            width: 70px;
+            height: 6px;
+            background: #8b4513;
+            border: 2px solid #4d2b14;
+            border-radius: 3px;
+            transform: translateY(-50%);
+        }
+
+        .animation-text { position:absolute; top:50px; left:50%; transform: translateX(-50%); color:#2a1810; font-size:28px; font-weight:bold; text-shadow:2px 2px 4px rgba(255,255,255,0.5); animation: fadeIn 1s ease-out; }
+
+        .dust { position:absolute; bottom:180px; width:15px; height:15px; background: rgba(139,115,85,0.6); border-radius:50%; animation: dustCloud 1.5s ease-out infinite; }
+        @keyframes dustCloud { 0% { transform: scale(0.5) translateY(0) translateX(0); opacity:1; } 100% { transform: scale(2.5) translateY(20px) translateX(-30px); opacity:0; } }
+        .dust:nth-child(1) { left:48%; animation-delay:0s; } .dust:nth-child(2) { left:50%; animation-delay:0.3s; } .dust:nth-child(3) { left:52%; animation-delay:0.6s; } .dust:nth-child(4) { left:49%; animation-delay:0.9s; } .dust:nth-child(5) { left:51%; animation-delay:1.2s; }
+
+        .background-tree { position:absolute; font-size:50px; animation: scrollBackground 15s linear infinite; }
+        @keyframes scrollBackground { 0% { left:100%; } 100% { left:-100px; } }
+
+        .sun { position:absolute; top:80px; right:100px; width:80px; height:80px; background:#ffd700; border-radius:50%; box-shadow:0 0 40px rgba(255,215,0,0.8); }
+
+        .grass { position:absolute; bottom:120px; left:0; width:100%; height:30px; background: linear-gradient(180deg, transparent, rgba(34,139,34,0.3)); }
+
+        .notification { position: fixed; top:20px; left:50%; transform: translateX(-50%) translateY(-100px); background:#8b4513; color:#f0e68c; padding:15px 30px; border-radius:8px; border:2px solid #654321; box-shadow:0 4px 12px rgba(0,0,0,0.5); z-index:1000; opacity:0; transition: all 0.5s ease-out; }
+        .notification.show { transform: translateX(-50%) translateY(0); opacity:1; }
+        .event-icon { display:inline-block; animation:bounce 0.5s ease-out; font-size:1.5em; }
+
+    </style>
+</head>
+<body>
+    <div id="landscape">
+        <div class="cloud"></div>
+        <div class="cloud"></div>
+        <div class="cloud"></div>
+        <div class="trail"></div>
+        <div class="ground"></div>
+    </div>
+
+    <div id="travel-animation">
+        <div class="sun"></div>
+        <div class="animation-text" id="animation-text">Traveling down the Oregon Trail...</div>
+        <div class="grass"></div>
+        <div class="animation-trail"></div>
+
+        <div class="covered-wagon">
+            <div class="oxen">🐂🐂</div>
+            <div class="yoke"></div>
+            <div class="wagon-cover"></div>
+            <div class="wagon-body"></div>
+            <div class="wagon-wheel wheel-left"></div>
+            <div class="wagon-wheel wheel-right"></div>
+        </div>
+
+        <div class="dust"></div>
+        <div class="dust"></div>
+        <div class="dust"></div>
+        <div class="dust"></div>
+        <div class="dust"></div>
+    </div>
+
+    <div class="notification" id="notification"></div>
+
+    <div id="game">
+        <h1>🐂 THE OREGON TRAIL 🐂</h1>
+
+        <div id="start-screen" class="screen active">
+            <div class="message">
+                <p>It is 1848. You are a wagon leader guiding your party from Independence, Missouri to Oregon City, Oregon - a journey of over 2000 miles.</p>
+                <p style="margin-top: 10px;">Enter your name to begin:</p>
+                <input type="text" id="player-name" placeholder="Your name">
+            </div>
+            <button id="start-btn">Begin Journey</button>
+        </div>
+
+        <div id="setup-screen" class="screen">
+            <div class="message">
+                <p>You have $200 to spend on supplies. Choose wisely!</p>
+            </div>
+            <div class="stats">
+                <div class="stat-row"><span>Money:</span><span id="setup-money">$200</span></div>
+                <div class="stat-row"><span>Oxen (x2):</span><span id="oxen-cost">$0</span></div>
+                <div class="stat-row"><span>Food (lbs):</span><span id="food-cost">$0</span></div>
+                <div class="stat-row"><span>Ammunition:</span><span id="ammo-cost">$0</span></div>
+                <div class="stat-row"><span>Clothing:</span><span id="clothing-cost">$0</span></div>
+            </div>
+            <div class="button-grid">
+                <button id="buy-oxen">Buy Oxen (+$40)</button>
+                <button id="buy-food">Buy Food 100lbs (+$20)</button>
+                <button id="buy-ammo">Buy Ammo 50 (+$10)</button>
+                <button id="buy-clothing">Buy Clothing (+$15)</button>
+            </div>
+            <button id="finish-setup">Start Journey</button>
+        </div>
+
+        <div id="travel-screen" class="screen">
+            <div class="stats">
+                <div class="stat-row"><span>Date:</span><span id="date">March 1</span></div>
+                <div class="stat-row"><span>Weather:</span><span id="weather">Fair</span></div>
+                <div class="stat-row" id="health-row"><span>Health:</span><span id="health">Good</span></div>
+                <div class="stat-row" id="distance-row"><span>Distance:</span><span id="distance">0 miles</span></div>
+                <div class="stat-row" id="food-row"><span>Food:</span><span id="food">0 lbs</span></div>
+                <div class="stat-row" id="ammo-row"><span>Ammo:</span><span id="ammo">0</span></div>
+<div class="stat-row" id="points-row">
+    <span>Points:</span>
+    <span id="points">100</span>
+</div>
+<div class="stat-row" id="party-row"><span>Party:</span><span id="party">4 people</span></div>            </div>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progress"></div>
+            </div>
+            <div class="wagon">🚐</div>
+            <div class="message" id="travel-message">Your journey begins...</div>
+            <div class="button-grid">
+                <button id="travel-btn">Continue Travel</button>
+                <button id="rest-btn">Rest</button>
+                <button id="hunt-btn">Hunt</button>
+                <button id="pace-btn">Change Pace: <span id="pace">Steady</span></button>
+            </div>
+        </div>
+
+        <div id="decision-screen" class="screen">
+            <div class="stats">
+                <div class="stat-row"><span>Date:</span><span id="decision-date">March 1</span></div>
+                <div class="stat-row"><span>Weather:</span><span id="decision-weather">Fair</span></div>
+                <div class="stat-row"><span>Health:</span><span id="decision-health">Good</span></div>
+                <div class="stat-row"><span>Food:</span><span id="decision-food">0 lbs</span></div>
+<div class="stat-row" id="party-row"><span>Party:</span><span id="party">4 people</span></div>
+
+                       <div class="message" id="decision-message" style="min-height: 120px; font-size: 16px;"></div>
+            <div class="button-grid" id="decision-buttons"></div>
+        </div>
+
+        <div id="end-screen" class="screen">
+            <div class="message" id="end-message"></div>
+            <button id="play-again">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        let audioContext;
+        let wagonSoundInterval;
+
+        function initAudio() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function playWagonWheelSound() {
+            if (!audioContext) return;
+
+            const now = audioContext.currentTime;
+            const variation = Math.random();
+            
+            // Deep wooden thump (wheel hitting ground)
+            const thump = audioContext.createOscillator();
+            const thumpGain = audioContext.createGain();
+            thump.type = 'sine';
+            thump.frequency.setValueAtTime(60 + Math.random() * 20, now);
+            thump.frequency.exponentialRampToValueAtTime(30, now + 0.15);
+            thumpGain.gain.setValueAtTime(0.15, now);
+            thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+            thump.connect(thumpGain);
+            thumpGain.connect(audioContext.destination);
+            
+            // Multiple layered wood creaks at different frequencies
+            for (let i = 0; i < 3; i++) {
+                const creak = audioContext.createOscillator();
+                const creakGain = audioContext.createGain();
+                creak.type = 'sawtooth';
+                const startFreq = 200 + Math.random() * 150 + (i * 50);
+                const endFreq = startFreq - 30 - Math.random() * 40;
+                creak.frequency.setValueAtTime(startFreq, now + i * 0.03);
+                creak.frequency.exponentialRampToValueAtTime(endFreq, now + 0.2 + i * 0.03);
+                creakGain.gain.setValueAtTime(0.02 + Math.random() * 0.015, now + i * 0.03);
+                creakGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2 + i * 0.03);
+                creak.connect(creakGain);
+                creakGain.connect(audioContext.destination);
+                creak.start(now + i * 0.03);
+                creak.stop(now + 0.25 + i * 0.03);
+            }
+            
+            // Metallic jingling (chains, hardware)
+            if (variation > 0.3) {
+                const jingle = audioContext.createOscillator();
+                const jingleGain = audioContext.createGain();
+                jingle.type = 'square';
+                jingle.frequency.setValueAtTime(2500 + Math.random() * 1000, now);
+                jingle.frequency.exponentialRampToValueAtTime(2000, now + 0.08);
+                jingleGain.gain.setValueAtTime(0.015, now);
+                jingleGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                jingle.connect(jingleGain);
+                jingleGain.connect(audioContext.destination);
+                jingle.start(now);
+                jingle.stop(now + 0.08);
+            }
+            
+            // Rolling rumble with modulation
+            const rumble = audioContext.createOscillator();
+            const rumbleGain = audioContext.createGain();
+            const rumbleMod = audioContext.createOscillator();
+            const rumbleModGain = audioContext.createGain();
+            rumble.type = 'sawtooth';
+            rumble.frequency.setValueAtTime(45 + Math.random() * 10, now);
+            rumbleMod.type = 'sine';
+            rumbleMod.frequency.setValueAtTime(8, now);
+            rumbleModGain.gain.setValueAtTime(10, now);
+            rumbleMod.connect(rumbleModGain);
+            rumbleModGain.connect(rumble.frequency);
+            rumbleGain.gain.setValueAtTime(0.12, now);
+            rumbleGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+            rumble.connect(rumbleGain);
+            rumbleGain.connect(audioContext.destination);
+            
+            // Complex dirt/gravel with multiple noise layers
+            const bufferSize = audioContext.sampleRate * 0.3;
+            const noiseBuffer = audioContext.createBuffer(1, bufferSize, audioContext.sampleRate);
+            const output = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                const t = i / audioContext.sampleRate;
+                output[i] = (Math.random() * 2 - 1) * Math.exp(-t * 5);
+            }
+            
+            const noise = audioContext.createBufferSource();
+            noise.buffer = noiseBuffer;
+            const noiseFilter = audioContext.createBiquadFilter();
+            noiseFilter.type = 'bandpass';
+            noiseFilter.frequency.setValueAtTime(600 + Math.random() * 400, now);
+            noiseFilter.Q.setValueAtTime(2, now);
+            const noiseGain = audioContext.createGain();
+            noiseGain.gain.setValueAtTime(0.06, now);
+            noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+            
+            noise.connect(noiseFilter);
+            noiseFilter.connect(noiseGain);
+            noiseGain.connect(audioContext.destination);
+            
+            // Leather stretching (rope/harness sounds)
+            const leather = audioContext.createOscillator();
+            const leatherGain = audioContext.createGain();
+            leather.type = 'triangle';
+            leather.frequency.setValueAtTime(80 + Math.random() * 40, now + 0.05);
+            leather.frequency.exponentialRampToValueAtTime(60, now + 0.25);
+            leatherGain.gain.setValueAtTime(0.025, now + 0.05);
+            leatherGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+            leather.connect(leatherGain);
+            leatherGain.connect(audioContext.destination);
+            
+            // Start all sounds
+            thump.start(now);
+            thump.stop(now + 0.15);
+            rumble.start(now);
+            rumble.stop(now + 0.35);
+            rumbleMod.start(now);
+            rumbleMod.stop(now + 0.35);
+            noise.start(now);
+            noise.stop(now + 0.3);
+            leather.start(now + 0.05);
+            leather.stop(now + 0.25);
+        }
+        
+        function playOxenHoofbeat() {
+            if (!audioContext) return;
+            
+            const now = audioContext.currentTime;
+            
+            // Two hoofbeats slightly offset
+            for (let i = 0; i < 2; i++) {
+                const hoof = audioContext.createOscillator();
+                const hoofGain = audioContext.createGain();
+                hoof.type = 'sine';
+                hoof.frequency.setValueAtTime(100 + Math.random() * 30, now + i * 0.08);
+                hoof.frequency.exponentialRampToValueAtTime(40, now + 0.08 + i * 0.08);
+                hoofGain.gain.setValueAtTime(0.08, now + i * 0.08);
+                hoofGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08 + i * 0.08);
+                hoof.connect(hoofGain);
+                hoofGain.connect(audioContext.destination);
+                hoof.start(now + i * 0.08);
+                hoof.stop(now + 0.1 + i * 0.08);
+                
+                // Dirt impact
+                const bufferSize = audioContext.sampleRate * 0.05;
+                const impactBuffer = audioContext.createBuffer(1, bufferSize, audioContext.sampleRate);
+                const output = impactBuffer.getChannelData(0);
+                for (let j = 0; j < bufferSize; j++) {
+                    output[j] = (Math.random() * 2 - 1) * Math.exp(-j / bufferSize * 20);
+                }
+                const impact = audioContext.createBufferSource();
+                impact.buffer = impactBuffer;
+                const impactFilter = audioContext.createBiquadFilter();
+                impactFilter.type = 'lowpass';
+                impactFilter.frequency.setValueAtTime(1200, now + i * 0.08);
+                const impactGain = audioContext.createGain();
+                impactGain.gain.setValueAtTime(0.04, now + i * 0.08);
+                impact.connect(impactFilter);
+                impactFilter.connect(impactGain);
+                impactGain.connect(audioContext.destination);
+                impact.start(now + i * 0.08);
+            }
+        }
+
+        function startWagonSound() {
+            initAudio();
+            stopWagonSound();
+            
+            let hoofbeatCounter = 0;
+            
+            // Play sounds at slightly irregular intervals for realism
+            function playWithVariation() {
+                playWagonWheelSound();
+                
+                // Play oxen hoofbeats every 2-3 wagon sounds
+                hoofbeatCounter++;
+                if (hoofbeatCounter % 2 === 0 || (hoofbeatCounter % 3 === 0 && Math.random() > 0.5)) {
+                    setTimeout(() => playOxenHoofbeat(), 100 + Math.random() * 100);
+                }
+                
+                const nextDelay = 380 + Math.random() * 180; // 380-560ms between sounds
+                wagonSoundInterval = setTimeout(playWithVariation, nextDelay);
+            }
+            
+            playWithVariation();
+        }
+
+        function stopWagonSound() {
+            if (wagonSoundInterval) {
+                clearTimeout(wagonSoundInterval);
+                wagonSoundInterval = null;
+            }
+        }
+
+        const game = {
+            playerName: '',
+            money: 200,
+            oxen: 0,
+            food: 0,
+            ammo: 0,
+            clothing: 0,
+            distance: 0,
+            health: 100,
+            day: 0,
+            pace: 'steady',
+            weatherTypes: ['Fair', 'Rainy', 'Hot', 'Cold', 'Stormy'],
+            lastDecisionDay: -50,
+sick: false,
+daysSickWithoutRest: 0,
+party: 4,
+points: 100
+        };
+
+        const TOTAL_DISTANCE = 2000;
+
+        const decisions = [
+            {
+                id: 'river_crossing',
+                title: '🌊 RIVER CROSSING',
+                description: 'You have reached a wide, fast-moving river. The current is strong and the water is deep.',
+                choices: [
+                    {
+                        text: 'Ford the river now (risky but fast)',
+                        outcomes: [
+                            { chance: 0.4, message: '✅ You made it across safely! Your quick decision saved time.', effects: { distance: 15 } },
+                            { chance: 0.3, message: '⚠️ The crossing was rough. You lost some supplies in the current.', effects: { food: -30, distance: 10 } },
+                            { chance: 0.2, message: '😰 An ox was swept away! The crossing was treacherous.', effects: { oxen: -1, food: -20, health: -10 } },
+                            { chance: 0.1, message: '💀 The wagon tipped! Significant losses in the crossing.', effects: { food: -50, ammo: -25, health: -20 } }
+                        ]
+                    },
+                    {
+                        text: 'Wait 2 days for calmer waters (safe but slow)',
+                        outcomes: [
+                            { chance: 0.7, message: '✅ Smart choice! The waters calmed and you crossed safely.', effects: { day: 2, food: -10, distance: 5 } },
+                            { chance: 0.3, message: '⚠️ While waiting, someone got sick from the damp conditions.', effects: { day: 2, food: -10, health: -15 } }
+                        ]
+                    },
+                    {
+                        text: 'Pay a ferry ($50)',
+                        requires: { money: 50 },
+                        outcomes: [
+                            { chance: 1.0, message: '✅ Safe passage! The ferry got you across without incident.', effects: { money: -50, distance: 10 } }
+                        ],
+                        fallback: { message: '❌ You don\'t have enough money for the ferry.', effects: {} }
+                    }
+                ]
+            },
+            {
+                id: 'stranger_trade',
+                title: '👤 MYSTERIOUS TRADER',
+                description: 'A stranger approaches your camp offering to trade. He has food and ammunition but seems suspicious.',
+                choices: [
+                    {
+                        text: 'Trade your clothing for food (100 lbs)',
+                        requires: { clothing: 1 },
+                        outcomes: [
+                            { chance: 0.7, message: '✅ Honest trade! You got fresh supplies.', effects: { food: 100, clothing: -1 } },
+                            { chance: 0.3, message: '⚠️ The food was partially spoiled. You got less than promised.', effects: { food: 50, clothing: -1 } }
+                        ],
+                        fallback: { message: '❌ You have no clothing to trade.', effects: {} }
+                    },
+                    {
+                        text: 'Trade ammunition for medicine',
+                        requires: { ammo: 30 },
+                        outcomes: [
+                            { chance: 0.8, message: '✅ Good trade! The medicine helped your party recover.', effects: { ammo: -30, health: 25 } },
+                            { chance: 0.2, message: '😰 The "medicine" was fake! You were swindled.', effects: { ammo: -30, health: -5 } }
+                        ],
+                        fallback: { message: '❌ You don\'t have enough ammunition.', effects: {} }
+                    },
+                    {
+                        text: 'Refuse and move on',
+                        outcomes: [
+                            { chance: 0.6, message: '✅ Wise choice. Better to trust your own supplies.', effects: { distance: 5 } },
+                            { chance: 0.4, message: '💭 The trader leaves. You wonder if you made the right choice...', effects: {} }
+                        ]
+                    }
+                ]
+            },
+            {
+                id: 'mountain_pass',
+                title: '⛰️ MOUNTAIN PASS',
+                description: 'You\'ve reached a steep mountain pass. Winter is approaching and snow could trap you.',
+                choices: [
+                    {
+                        text: 'Push through now before the snow (exhausting)',
+                        outcomes: [
+                            { chance: 0.5, message: '✅ You made it through! Though exhausted, you beat the winter.', effects: { health: -15, distance: 40 } },
+                            { chance: 0.3, message: '😰 The climb was brutal. Your party is severely weakened.', effects: { health: -30, food: -20, distance: 25 } },
+                            { chance: 0.2, message: '💀 An early snowstorm caught you in the pass!', effects: { health: -40, food: -40, distance: 15 } }
+                        ]
+                    },
+                    {
+                        text: 'Take the longer, safer route (adds 5 days)',
+                        outcomes: [
+                            { chance: 0.8, message: '✅ The longer route was safer. Your party is in good spirits.', effects: { day: 5, food: -25, distance: 30, health: 5 } },
+                            { chance: 0.2, message: '⚠️ The delay cost you, but you avoided the worst.', effects: { day: 5, food: -30, distance: 25 } }
+                        ]
+                    },
+                    {
+                        text: 'Hire a guide ($75)',
+                        requires: { money: 75 },
+                        outcomes: [
+                            { chance: 1.0, message: '✅ The guide knew a secret path! Fast and safe passage.', effects: { money: -75, distance: 45, health: 5 } }
+                        ],
+                        fallback: { message: '❌ You can\'t afford a guide.', effects: {} }
+                    }
+                ]
+            },
+            {
+                id: 'abandoned_wagon',
+                title: '🚐 ABANDONED WAGON',
+                description: 'You find an abandoned wagon. It might have supplies, but investigating will take time and could be dangerous.',
+                choices: [
+                    {
+                        text: 'Search thoroughly (takes time)',
+                        outcomes: [
+                            { chance: 0.4, message: '✅ Jackpot! The wagon was full of supplies!', effects: { food: 80, ammo: 40, day: 1 } },
+                            { chance: 0.3, message: '✅ You found some useful items.', effects: { food: 40, ammo: 20, day: 1 } },
+                            { chance: 0.2, message: '⚠️ Nothing valuable, just wasted time.', effects: { day: 1 } },
+                            { chance: 0.1, message: '😰 The wagon was a trap! Raiders attack!', effects: { health: -25, food: -30, day: 1 } }
+                        ]
+                    },
+                    {
+                        text: 'Quick search and move on',
+                        outcomes: [
+                            { chance: 0.5, message: '✅ You grabbed what you could see.', effects: { food: 30, ammo: 10 } },
+                            { chance: 0.5, message: '⚠️ Nothing obvious. Better to keep moving.', effects: {} }
+                        ]
+                    },
+                    {
+                        text: 'Avoid it entirely (could be trouble)',
+                        outcomes: [
+                            { chance: 1.0, message: '✅ Better safe than sorry. You continue on.', effects: { distance: 10 } }
+                        ]
+                    }
+                ]
+            },
+            {
+                id: 'sick_party_member',
+                title: '🤒 ILLNESS IN CAMP',
+                description: 'A party member has fallen seriously ill. You must decide how to proceed.',
+                choices: [
+                    {
+                        text: 'Rest for 3 days (uses more food)',
+                        outcomes: [
+                            { chance: 0.7, message: '✅ The rest helped. They\'ve recovered!', effects: { day: 3, food: -25, health: 20 } },
+                            { chance: 0.3, message: '😰 The illness spread to others during the rest.', effects: { day: 3, food: -25, health: -10 } }
+                        ]
+                    },
+                    {
+                        text: 'Continue slowly (reduced pace)',
+                        outcomes: [
+                            { chance: 0.5, message: '⚠️ They\'re managing, but still weak.', effects: { distance: 10, health: -5 } },
+                            { chance: 0.5, message: '😰 Traveling while sick made it worse.', effects: { distance: 10, health: -20 } }
+                        ]
+                    },
+                    {
+                        text: 'Use medicine (requires 50 ammo)',
+                        requires: { ammo: 50 },
+                        outcomes: [
+                            { chance: 0.9, message: '✅ The medicine worked! Quick recovery.', effects: { ammo: -50, health: 30 } },
+                            { chance: 0.1, message: '⚠️ The medicine helped somewhat.', effects: { ammo: -50, health: 10 } }
+                        ],
+                        fallback: { message: '❌ You don\'t have enough supplies for medicine.', effects: {} }
+                    }
+                ]
+            }
+        ];
+
+        function showNotification(message) {
+            const notif = document.getElementById('notification');
+            notif.innerHTML = message;
+            notif.classList.add('show');
+            setTimeout(() => { notif.classList.remove('show'); }, 3000);
+        }
+
+        function highlightStat(elementId) {
+            const elem = document.getElementById(elementId);
+            if (elem) {
+                elem.classList.add('highlight');
+                setTimeout(() => elem.classList.remove('highlight'), 500);
+            }
+        }
+
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+        }
+
+        function startGame() {
+            const name = document.getElementById('player-name').value.trim();
+            if (!name) {
+                showNotification('⚠️ Please enter your name!');
+                return;
+            }
+            game.playerName = name;
+            showScreen('setup-screen');
+            showNotification('👋 Welcome, ' + name + '!');
+        }
+
+        function buyItem(item, cost) {
+            if (game.money >= cost) {
+                game.money -= cost;
+                if (item === 'oxen') game.oxen += 2;
+                if (item === 'food') game.food += 100;
+                if (item === 'ammo') game.ammo += 50;
+                if (item === 'clothing') game.clothing += 1;
+                updateSetupDisplay();
+                showNotification('✅ Purchase successful!');
+            } else {
+                showNotification('❌ Not enough money!');
+            }
+        }
+
+        function updateSetupDisplay() {
+            document.getElementById('setup-money').textContent = '$' + game.money;
+            document.getElementById('oxen-cost').textContent = '$' + (game.oxen * 20);
+            document.getElementById('food-cost').textContent = '$' + Math.floor((game.food / 100) * 20);
+            document.getElementById('ammo-cost').textContent = '$' + Math.floor((game.ammo / 50) * 10);
+            document.getElementById('clothing-cost').textContent = '$' + (game.clothing * 15);
+            highlightStat('setup-money');
+        }
+
+        function finishSetup() {
+            if (game.oxen < 2) {
+                showNotification('⚠️ You need at least 2 oxen!');
+                return;
+            }
+            if (game.food < 100) {
+                showNotification('⚠️ You need at least 100 lbs of food!');
+                return;
+            }
+            showScreen('travel-screen');
+            updateDisplay();
+document.getElementById('party').textContent = game.party + ' people';
+            showNotification('The journey begins!');
+            document.getElementById('game').classList.add('traveling');
+        }
+
+        function travel() {
+            if (game.day - game.lastDecisionDay >= 15 && Math.random() < 0.4) {
+                triggerDecision();
+                return;
+            }
+
+            showTravelAnimation();
+            startWagonSound();
+            
+            setTimeout(() => {
+                game.day += 1;
+game.points = Math.max(0, game.points - 1);  // <-- Lose 1 point per day
+highlightStat('points-row');
+if (game.sick) {
+    game.daysSickWithoutRest++;
+
+}
+if (game.sick && game.daysSickWithoutRest > 3) {
+    if (Math.random() < 0.5) {
+        game.party--;
+game.points = Math.max(0, game.points - 10);
+        game.health -= 20;
+        game.sick = false;
+        game.daysSickWithoutRest = 0;
+
+        document.getElementById('travel-message').innerHTML +=
+            '<br>💀 A party member has died from illness.';
+        showNotification('💀 A party member has died from illness.');
+
+        if (game.party <= 0) {
+            hideTravelAnimation();
+            endGame(false, 'Everyone has died from illness.');
+            return;
+        }
+    }
+}
+                let distance = 20;
+                if (game.pace === 'fast') distance = 30;
+                if (game.pace === 'slow') distance = 15;
+
+                const weather = game.weatherTypes[Math.floor(Math.random() * game.weatherTypes.length)];
+                if (weather === 'Stormy') distance = Math.floor(distance * 0.5);
+                if (weather === 'Rainy') distance = Math.floor(distance * 0.7);
+                if (weather === 'Hot') distance = Math.floor(distance * 0.9);
+
+                if (game.health < 20) {
+    distance = Math.floor(distance * 0.45);
+} else if (game.health < 40) {
+    distance = Math.floor(distance * 0.65);
+} else if (game.health < 60) {
+    distance = Math.floor(distance * 0.8);
+}
+
+                if (game.oxen <= 0) {
+    distance = Math.floor(distance * 0.2); // basically crawling
+} else if (game.oxen === 1) {
+    distance = Math.floor(distance * 0.35);
+} else if (game.oxen === 2) {
+    distance = Math.floor(distance * 0.55);
+} else if (game.oxen < 4) {
+    distance = Math.floor(distance * 0.75);
+}
+
+                if (game.food <= 0) {
+    distance = Math.floor(distance * 0.4);
+    game.health -= 8;
+} else if (game.food < 20) {
+    distance = Math.floor(distance * 0.6);
+    game.health -= 3;
+}
+
+                const terrainFactor = 0.8 + Math.random() * 0.4;
+                distance = Math.floor(distance * terrainFactor);
+
+                game.distance += distance;
+                game.food -= 5;
+                game.health -= Math.floor(Math.random() * 3);
+
+                const messages = [];
+
+                if (Math.random() < 0.3) {
+                    const event = randomEvent();
+                    messages.push(event.text);
+                    showNotification(event.text);
+                } else {
+                    messages.push('You traveled ' + distance + ' miles today.');
+                }
+
+                if (game.food <= 0) {
+                    game.health -= 10;
+                    messages.push('⚠️ You are out of food! Your party is starving!');
+                    showNotification('⚠️ OUT OF FOOD!');
+                }
+
+                if (game.health <= 0) {
+                    hideTravelAnimation();
+                    endGame(false, 'Your party has perished on the trail.');
+                    return;
+                }
+
+                if (game.distance >= TOTAL_DISTANCE) {
+                    hideTravelAnimation();
+                    endGame(true, 'Congratulations! You made it to Oregon!');
+                    return;
+                }
+
+                document.getElementById('travel-message').innerHTML = messages.join('<br>');
+                updateDisplay();
+                highlightStat('distance-row');
+
+                hideTravelAnimation();
+            }, 2000);
+        }
+
+        function triggerDecision() {
+            game.lastDecisionDay = game.day;
+            const decision = decisions[Math.floor(Math.random() * decisions.length)];
+            showDecision(decision);
+        }
+
+        function showDecision(decision) {
+            showScreen('decision-screen');
+            updateDecisionStats();
+            
+            document.getElementById('decision-message').innerHTML = 
+                '<h3 style="color: #ffd700; margin-bottom: 10px;">' + decision.title + '</h3>' +
+                '<p style="line-height: 1.6;">' + decision.description + '</p>';
+            
+            const buttonContainer = document.getElementById('decision-buttons');
+            buttonContainer.innerHTML = '';
+            
+            decision.choices.forEach((choice, index) => {
+                const button = document.createElement('button');
+                button.textContent = choice.text;
+                button.style.gridColumn = decision.choices.length === 3 && index === 2 ? '1 / -1' : 'auto';
+                button.onclick = () => makeDecision(choice);
+                buttonContainer.appendChild(button);
+            });
+        }
+
+        function updateDecisionStats() {
+            const months = ['March', 'April', 'May', 'June', 'July', 'August', 'September', 'October'];
+            const month = months[Math.min(Math.floor(game.day / 30), 7)];
+            const day = (game.day % 30) + 1;
+            
+            document.getElementById('decision-date').textContent = month + ' ' + day;
+            document.getElementById('decision-weather').textContent = game.weatherTypes[Math.floor(Math.random() * game.weatherTypes.length)];
+            
+            let healthStatus = 'Good';
+            if (game.health < 70) healthStatus = 'Fair';
+            if (game.health < 40) healthStatus = 'Poor';
+            if (game.health < 20) healthStatus = 'Very Poor';
+            document.getElementById('decision-health').textContent = healthStatus;
+            document.getElementById('decision-food').textContent = Math.max(0, game.food) + ' lbs';
+        }
+
+        function makeDecision(choice) {
+            if (choice.requires) {
+                for (const [key, value] of Object.entries(choice.requires)) {
+                    if (game[key] < value) {
+                        if (choice.fallback) {
+                            applyOutcome(choice.fallback);
+                        } else {
+                            showNotification('❌ You don\'t meet the requirements for this choice!');
+                        }
+                        return;
+                    }
+                }
+            }
+            
+            const roll = Math.random();
+            let cumulative = 0;
+            let selectedOutcome = choice.outcomes[0];
+            
+            for (const outcome of choice.outcomes) {
+                cumulative += outcome.chance;
+                if (roll <= cumulative) {
+                    selectedOutcome = outcome;
+                    break;
+                }
+            }
+            
+            applyOutcome(selectedOutcome);
+        }
+
+        function applyOutcome(outcome) {
+            if (outcome.effects.health) {
+                game.health = Math.max(0, Math.min(100, game.health + outcome.effects.health));
+                if (outcome.effects.health !== 0) highlightStat('health-row');
+            }
+            if (outcome.effects.food) {
+                game.food = Math.max(0, game.food + outcome.effects.food);
+                if (outcome.effects.food !== 0) highlightStat('food-row');
+            }
+            if (outcome.effects.ammo) {
+                game.ammo = Math.max(0, game.ammo + outcome.effects.ammo);
+                if (outcome.effects.ammo !== 0) highlightStat('ammo-row');
+            }
+            if (outcome.effects.distance) {
+                game.distance += outcome.effects.distance;
+                if (outcome.effects.distance !== 0) highlightStat('distance-row');
+            }
+            if (outcome.effects.oxen) {
+                game.oxen = Math.max(0, game.oxen + outcome.effects.oxen);
+            }
+            if (outcome.effects.clothing) {
+                game.clothing = Math.max(0, game.clothing + outcome.effects.clothing);
+            }
+            if (outcome.effects.money) {
+                game.money = Math.max(0, game.money + outcome.effects.money);
+            }
+            if (outcome.effects.day) {
+                game.day += outcome.effects.day;
+            }
+            
+            showNotification(outcome.message);
+            document.getElementById('travel-message').innerHTML = outcome.message;
+            
+            if (game.health <= 0) {
+                endGame(false, 'Your party has perished on the trail.');
+                return;
+            }
+            
+            if (game.distance >= TOTAL_DISTANCE) {
+                endGame(true, 'Congratulations! You made it to Oregon!');
+                return;
+            }
+            
+            updateDisplay();
+            showScreen('travel-screen');
+        }
+
+        function showTravelAnimation() {
+            const animation = document.getElementById('travel-animation');
+            const messages = [
+                'Traveling down the Oregon Trail...',
+                'The wagon rolls onward...',
+                'Making progress westward...',
+                'Another day on the trail...',
+                'The journey continues...'
+            ];
+            document.getElementById('animation-text').textContent = messages[Math.floor(Math.random() * messages.length)];
+            animation.classList.add('active');
+
+            const trees = ['🌲', '🌳', '🏔️', '🌾'];
+            for (let i = 0; i < 3; i++) {
+                setTimeout(() => {
+                    const tree = document.createElement('div');
+                    tree.className = 'background-tree';
+                    tree.textContent = trees[Math.floor(Math.random() * trees.length)];
+                    tree.style.bottom = (200 + Math.random() * 100) + 'px';
+                    tree.style.animationDuration = (8 + Math.random() * 6) + 's';
+                    animation.appendChild(tree);
+                    setTimeout(() => tree.remove(), 10000);
+                }, i * 500);
+            }
+        }
+
+        function hideTravelAnimation() {
+            stopWagonSound();            
+            document.getElementById('travel-animation').classList.remove('active');
+        }
+
+        function rest() {
+    game.day += 1;
+    game.points = Math.max(0, game.points - 1);
+    game.health = Math.min(100, game.health + 10);
+    game.food -= 5;
+            document.getElementById('travel-message').textContent = 'Your party rested. Health improved.';
+            showNotification('😌 Party rested and recovered');
+            updateDisplay();
+            highlightStat('health-row');
+ if (game.sick) {
+        game.sick = false;
+        game.daysSickWithoutRest = 0;
+        showNotification('💊 Rest helped cure the illness.');
+        }
+}
+        function hunt() {
+            if (game.ammo < 10) {
+                document.getElementById('travel-message').textContent = 'Not enough ammunition to hunt!';
+                showNotification('❌ Not enough ammunition!');
+                return;
+            }
+            game.ammo -= 10;
+            const meat = Math.floor(Math.random() * 100) + 50;
+            game.food += meat;
+            document.getElementById('travel-message').textContent = 'You hunted and got ' + meat + ' lbs of food!';
+            showNotification('🦌 Successful hunt! +' + meat + ' lbs');
+            updateDisplay();
+            highlightStat('food-row');
+            highlightStat('ammo-row');
+        }
+
+        function changePace() {
+            const paces = ['slow', 'steady', 'fast'];
+            const current = paces.indexOf(game.pace);
+            game.pace = paces[(current + 1) % 3];
+            document.getElementById('pace').textContent = game.pace.charAt(0).toUpperCase() + game.pace.slice(1);
+            showNotification('🚐 Pace changed to: ' + game.pace);
+        }
+
+        function randomEvent() {
+            const events = [
+                { text: '<span class="event-icon">🌊</span> You had to ford a river. Lost some supplies.', effect: () => { game.food -= 20; highlightStat('food-row'); } },
+               {
+    text: '<span class="event-icon">🤒</span> Someone in your party has dysentery.',
+    effect: () => {
+        const penalty = game.health < 40 ? 25 : 15;
+        game.health -= penalty;
+        game.sick = true;
+        game.daysSickWithoutRest = 0;
+        highlightStat('health-row');
+    }
+},
+
+                { text: '<span class="event-icon">🐂</span> An ox died. Your pace will be slower.', effect: () => { game.oxen -= 1; } },
+                { text: '<span class="event-icon">👥</span> You met friendly travelers and traded goods!', effect: () => { game.food += 30; highlightStat('food-row'); } },
+                { text: '<span class="event-icon">⛰️</span> Rough terrain slowed your progress.', effect: () => { game.distance -= 10; highlightStat('distance-row'); } },
+                { text: '<span class="event-icon">☀️</span> Beautiful weather lifted spirits!', effect: () => { game.health += 5; highlightStat('health-row'); } },
+                { text: '<span class="event-icon">🐺</span> Wolves attacked during the night!', effect: () => { game.health -= 10; game.food -= 15; highlightStat('health-row'); highlightStat('food-row'); } },
+                { text: '<span class="event-icon">💰</span> You found an abandoned wagon with supplies!', effect: () => { game.food += 40; game.ammo += 20; highlightStat('food-row'); highlightStat('ammo-row'); } }
+            ];
+
+            const event = events[Math.floor(Math.random() * events.length)];
+            event.effect();
+            return event;
+        }
+
+        function updateDisplay() {
+            const months = ['March', 'April', 'May', 'June', 'July', 'August', 'September', 'October'];
+            const month = months[Math.min(Math.floor(game.day / 30), 7)];
+            const day = (game.day % 30) + 1;
+
+
+            document.getElementById('date').textContent = month + ' ' + day;
+            document.getElementById('weather').textContent = game.weatherTypes[Math.floor(Math.random() * game.weatherTypes.length)];
+
+            let healthStatus = 'Good';
+            if (game.health < 70) healthStatus = 'Fair';
+            if (game.health < 40) healthStatus = 'Poor';
+            if (game.health < 20) healthStatus = 'Very Poor';
+            document.getElementById('health').textContent = healthStatus;
+
+            document.getElementById('distance').textContent = game.distance + ' / ' + TOTAL_DISTANCE + ' miles';
+            document.getElementById('food').textContent = Math.max(0, game.food) + ' lbs';
+            document.getElementById('ammo').textContent = game.ammo;
+
+            const progress = (game.distance / TOTAL_DISTANCE) * 100;
+            document.getElementById('progress').style.width = progress + '%';
+        }
+
+        function endGame(success, message) {
+            document.getElementById('game').classList.remove('traveling');
+            let finalMessage = '<h2 style="animation: bounce 1s infinite;">' + (success ? '🎉 SUCCESS! 🎉' : '💀 GAME OVER 💀') + '</h2>';
+            finalMessage += '<p style="margin-top: 15px;">' + message + '</p>';
+            finalMessage += '<p style="margin-top: 10px;">Distance traveled: ' + game.distance + ' miles</p>';
+            finalMessage += '<p>Days on trail: ' + game.day + '</p>';
+
+            document.getElementById('end-message').innerHTML = finalMessage;
+            showScreen('end-screen');
+            showNotification(success ? '🎉 You made it!' : '💀 Journey ended');
+        }
+
+        document.getElementById('start-btn').addEventListener('click', startGame);
+        document.getElementById('buy-oxen').addEventListener('click', () => buyItem('oxen', 40));
+        document.getElementById('buy-food').addEventListener('click', () => buyItem('food', 20));
+        document.getElementById('buy-ammo').addEventListener('click', () => buyItem('ammo', 10));
+        document.getElementById('buy-clothing').addEventListener('click', () => buyItem('clothing', 15));
+        document.getElementById('finish-setup').addEventListener('click', finishSetup);
+        document.getElementById('travel-btn').addEventListener('click', travel);
+        document.getElementById('rest-btn').addEventListener('click', rest);
+        document.getElementById('hunt-btn').addEventListener('click', hunt);
+        document.getElementById('pace-btn').addEventListener('click', changePace);
+        document.getElementById('play-again').addEventListener('click', () => location.reload());
+    </script>
+
+</body>
+</html>
